@@ -1,0 +1,841 @@
+-------------------------------------------------------------------------------------------------------------------------------
+---------------------------- CÓDIGO DESENVOLVIDO PELO GRUPO DE PESQUISA EM ROBÓTICA DA UFS ------------------------------------
+------------------------------------------------ SITE: www.gprufs.org ---------------------------------------------------------
+-------------------------------------------------------------------------------------------------------------------------------
+
+----------------------------------------------------------------------
+------------- NÃO ALTERE ESTA PARTE DO CÓDIGO - INÍCIO ---------------
+----------------------------------------------------------------------
+-- Declaração das variáveis do jogo
+Global  b1,b2,b3,b4,b5,ball,gtopy,gboty,ftop,fbot,fleftx,frightx
+global  y1,y2,y3,y4,y5
+----------------------------------------------------------------------
+-------------- NÃO ALTERE ESTA PARTE DO CÓDIGO - FIM -----------------
+----------------------------------------------------------------------
+
+
+
+
+
+-- Início da função que controla o time amarelo
+-- (não altere a função strategyy)
+On strategyy
+
+
+----------------------------------------------------------------------------------
+-------------------------- INÍCIO DA ESTRATÉGIA DE JOGO --------------------------
+----------------------------------------------------------------------------------
+------- Funções de controle básicas (para uso nas estratégias dos alunos) --------
+-- vai_para(robô, posicao.x, posicao.y, aceleração)
+-- olhar_para(robô, posicao.x, posicao.y)
+-- andar_frente(robô,velocidade)
+-- andar_fundo(robô,velocidade)
+-- girar_horario(robô,velocidade_ângular)
+-- girar_antihorario(robô,velocidade_ângular)
+
+----------------------------- AQUI COMEÇA A SUA ESTRATÉGIA ------------------------
+
+-- ================================================================
+-- TIME AMARELO - "MSN" (Barcelona 2015: Messi, Suarez, Neymar)
+--   y1 Ter Stegen (goleiro)      y2 Busquets (pivo, protege a area)
+--   y3 Neymar (ponta de cima)    y4 Suarez (centroavante)
+--   y5 Messi  (ponta de baixo, entra por dentro)
+-- Ideia: 3 atacantes, mas SO UM conduz por vez (regra dos 70%). Quem conduz e
+-- decidido pela faixa em que a bola esta; os outros dois fazem o movimento sem bola
+-- (triangulo): Suarez espera no ponto de penalti e os pontas fecham o segundo pau.
+-- O ponta que pega a bola no meio-campo de ataque TOCA para o Suarez finalizar.
+-- Regras: so comanda y1..y5 (b1 so e LIDO para mirar) | so 1 robo no gol.
+-- ================================================================
+
+-- ---------- CONFIGURACAO (confira no simulador) ----------
+gol_x = 6.8              -- x do gol que defendemos (93.4 = direita, 6.8 = esquerda)
+alvo_x = 100.2 - gol_x      -- x do gol adversario
+if alvo_x > gol_x then
+  dir = 1                   -- atacamos para +x
+else
+  dir = -1                  -- atacamos para -x
+end if
+gol_cy = 41.8               -- y do centro do gol (vai de 33.9 a 49.7)
+v_passe = 118               -- forca do toque de ponta p/ Suarez (118 = medio | 125 = maximo)
+
+-- ---------- LEITURA DO JOGO ----------
+-- prof = distancia ate o NOSSO gol no eixo do ataque (0 = nosso gol, ~87 = gol deles)
+prof_bola = (ball.x - gol_x)*dir
+prof_gk   = (y1.pos.x - gol_x)*dir
+
+-- canto de mira: lado do gol OPOSTO ao goleiro adversario (zona morta de 1.5)
+if ball.y > gol_cy then
+  mira_y = 37
+else
+  mira_y = 46.5
+end if
+if b1.pos.y > gol_cy + 1.5 then mira_y = 37
+if b1.pos.y < gol_cy - 1.5 then mira_y = 46.5
+
+-- ---------- y1 TER STEGEN (goleiro) ----------
+-- desliza na vertical acompanhando a bola; se ela entra na area e ele esta atras, tira.
+g_y = ball.y
+if g_y > 48.5 then g_y = 48.5
+if g_y < 35 then g_y = 35
+gk_x = gol_x + 4*dir
+gk_dy = g_y - y1.pos.y
+gk_dx = gk_x - y1.pos.x
+
+if (prof_bola < 20) and (abs(ball.y - gol_cy) < 22) and (prof_gk < (prof_bola - 1)) then
+  gk_lado = 3
+  if ball.y < gol_cy then gk_lado = -3
+  vai_para(y1, ball.x + 3*dir, ball.y + gk_lado, 125)
+else
+  if (abs(gk_dy) < 2) and (abs(gk_dx) < 2.5) then
+    olhar_para(y1, y1.pos.x, y1.pos.y + 10)
+  else
+    gk_ac = 105
+    if abs(gk_dy) > 6 then gk_ac = 125
+    vai_para(y1, gk_x, g_y, gk_ac)
+  end if
+end if
+
+-- ---------- y2 BUSQUETS (pivo) ----------
+-- fica entre a bola e o nosso gol (14 atras dela, entre 14 e 42 do gol) acompanhando em y.
+-- se a bola esta no nosso terco e perto, sai jogando: tira a bola em direcao ao gol deles.
+b_prof = prof_bola - 14
+if b_prof < 14 then b_prof = 14
+if b_prof > 42 then b_prof = 42
+b_y = ball.y
+if b_y > 60 then b_y = 60
+if b_y < 20 then b_y = 20
+if (prof_bola < 32) and (distancia(y2, ball.x, ball.y) < 24) then
+  chuta_gol(y2, ball.x, ball.y, alvo_x, mira_y, 125)
+else
+  espera(y2, gol_x + b_prof*dir, b_y, 110, ball.x, ball.y)
+end if
+
+-- ---------- O TRIO MSN ----------
+-- quem conduz: faixa da bola (cima = Neymar | meio = Suarez | baixo = Messi)
+if ball.y > 51 then
+  car = 3
+else
+  if ball.y < 31 then
+    car = 5
+  else
+    car = 4
+  end if
+end if
+-- quem ja esta colado na bola (< 8) continua conduzindo (evita trocar de papel a toda hora)
+d_n = distancia(y3, ball.x, ball.y)
+d_s = distancia(y4, ball.x, ball.y)
+d_m = distancia(y5, ball.x, ball.y)
+if (d_n < 8) and (d_n <= d_s) and (d_n <= d_m) then car = 3
+if (d_s < 8) and (d_s < d_n) and (d_s <= d_m) then car = 4
+if (d_m < 8) and (d_m < d_n) and (d_m < d_s) then car = 5
+-- bola no nosso fundo: o trio nao disputa (goleiro e Busquets resolvem)
+if prof_bola < 20 then car = 0
+
+-- alvo de quem conduz pela ponta: toca p/ Suarez no ponto de penalti (meio-campo de
+-- ataque) ou chuta no canto (bola ja perto do gol)
+ponta_x = alvo_x
+ponta_y = mira_y
+ponta_ac = 125
+if (prof_bola > 35) and (prof_bola < 62) then
+  ponta_x = gol_x + 70*dir
+  ponta_y = gol_cy
+  ponta_ac = v_passe
+end if
+
+-- posicoes SEM bola
+s_prof = prof_bola + 12
+if s_prof < 38 then s_prof = 38
+if s_prof > 70 then s_prof = 70
+w_prof = prof_bola + 6
+if w_prof < 34 then w_prof = 34
+if w_prof > 66 then w_prof = 66
+sx_s = gol_x + s_prof*dir
+sx_w = gol_x + w_prof*dir
+n_x = sx_w
+n_y = 64
+m_x = sx_w
+m_y = 18
+-- bola no terco final: os dois pontas fecham o segundo pau (fora da largura do gol)
+if prof_bola > 60 then
+  n_x = alvo_x - 12*dir
+  n_y = gol_cy + 13
+  m_x = alvo_x - 12*dir
+  m_y = gol_cy - 13
+end if
+
+-- y3 NEYMAR
+if car = 3 then
+  chuta_gol(y3, ball.x, ball.y, ponta_x, ponta_y, ponta_ac)
+else
+  espera(y3, n_x, n_y, 100, ball.x, ball.y)
+end if
+
+-- y4 SUAREZ
+if car = 4 then
+  chuta_gol(y4, ball.x, ball.y, alvo_x, mira_y, 125)
+else
+  espera(y4, sx_s, gol_cy, 100, ball.x, ball.y)
+end if
+
+-- y5 MESSI
+if car = 5 then
+  chuta_gol(y5, ball.x, ball.y, ponta_x, ponta_y, ponta_ac)
+else
+  espera(y5, m_x, m_y, 100, ball.x, ball.y)
+end if
+
+----------------------------- AQUI TERMINA A SUA ESTRATÉGIA ------------------------
+
+----------------------------------------------------------------------
+--------------------- FIM DA ESTRATÉGIA DE JOGO ----------------------
+----------------------------------------------------------------------
+
+
+-- Fim da função que controla o time amarelo
+End
+
+
+
+--------------------------------------------------------------------------------------------------------------------------------------
+---------------------------------------------- ESPAÇO PARA FUNÇÕES DEFINIDAS PELO USUÁRIO --------------------------------------------
+--------------------------------------------------------------------------------------------------------------------------------------
+-------------------------------------------- AQUI VOCÊ PODE DEFINIR FUNÇÕES PARA DUAS ESTRATÉGIAS ------------------------------------
+--------------------------------------------------------------------------------------------------------------------------------------
+-- você pode definir funções para deixar seu código mais organizado e facilitar o jogo para você
+-- por exemplo, você pode criar dois tipos de zagueiros e colocar cada tipo em uma função - ZAG1 E ZAG2
+-- dessa forma se o seu zagueiro ZAG1 não estiver jogando bem você pode pedir tempo de jogo e fazer a substituição pelo zagueiro ZAG2.
+--------------------------------------------------------------------------------------------------------------------------------------
+--------------------------------------------------------------------------------------------------------------------------------------
+------------------------------------------------------- IMPORTANTE -------------------------------------------------------------------
+----- as funções definidas pelo usuário não podem, em hipótese alguma, enviar comandos para o robô utilizando a função VELOCITY ------
+---------------------------------------------- como especificado nas regras com campeonato -------------------------------------------
+
+
+
+
+
+
+
+
+
+
+
+
+
+--------------------------------------------------------------------------------------------------------------------------------------
+--------------------------------------------------------------------------------------------------------------------------------------
+-------------------------------------------------- FIM DAS FUNÇÕES DEFINIDAS PELO USUÁRIO --------------------------------------------
+--------------------------------------------------------------------------------------------------------------------------------------
+--------------------------------------------------------------------------------------------------------------------------------------
+
+
+
+
+
+
+
+
+-- ================================================================
+-- chuta_gol: o robo se alinha ATRAS da bola, na linha bola -> alvo, e atravessa a bola.
+--   c_r = robo | (c_bx,c_by) = bola | (c_tx,c_ty) = para onde mandar a bola | c_ac = forca
+-- (so usa vai_para; nao chama VELOCITY, como pede o regulamento)
+-- ================================================================
+on chuta_gol(c_r, c_bx, c_by, c_tx, c_ty, c_ac)
+
+  cg_ux = c_tx - c_bx
+  cg_uy = c_ty - c_by
+  cg_ud = sqrt(cg_ux*cg_ux + cg_uy*cg_uy)
+  if cg_ud < 1 then cg_ud = 1
+  cg_ux = cg_ux / cg_ud
+  cg_uy = cg_uy / cg_ud
+
+  cg_rx = c_r.pos.x - c_bx
+  cg_ry = c_r.pos.y - c_by
+  cg_ao = cg_rx*cg_ux + cg_ry*cg_uy      -- negativo = robo atras da bola
+  cg_la = cg_ry*cg_ux - cg_rx*cg_uy      -- distancia lateral ate a linha do chute
+  cg_db = distancia(c_r, c_bx, c_by)
+
+  if (cg_ao < -2) and ((abs(cg_la) < 4.5) or (cg_db < 7)) then
+    -- alinhado (ou colado): atravessa a bola em direcao ao alvo
+    vai_para(c_r, c_bx + 8*cg_ux, c_by + 8*cg_uy, c_ac)
+  else
+    if cg_ao < -2 then
+      -- atras da bola, fora da linha: vai 8 atras dela, na linha do chute
+      cg_px = c_bx - 8*cg_ux
+      cg_py = c_by - 8*cg_uy
+    else
+      -- na frente da bola: contorna pelo lado em que ja esta
+      if cg_la >= 0 then
+        cg_lado = 1
+      else
+        cg_lado = -1
+      end if
+      cg_px = c_bx - 10*cg_ux - 12*cg_lado*cg_uy
+      cg_py = c_by - 10*cg_uy + 12*cg_lado*cg_ux
+      if (cg_py > 72) or (cg_py < 10) or (cg_px > 92) or (cg_px < 8) then
+        cg_lado = -cg_lado
+        cg_px = c_bx - 10*cg_ux - 12*cg_lado*cg_uy
+        cg_py = c_by - 10*cg_uy + 12*cg_lado*cg_ux
+      end if
+    end if
+    if cg_px > 92 then cg_px = 92
+    if cg_px < 8 then cg_px = 8
+    if cg_py > 72 then cg_py = 72
+    if cg_py < 10 then cg_py = 10
+    vai_para(c_r, cg_px, cg_py, 110)
+  end if
+
+end
+
+-- espera: vai ate o ponto; ao chegar, para e fica olhando para a bola (pronto p/ jogada)
+on espera(e_r, e_x, e_y, e_ac, e_bx, e_by)
+
+  if distancia(e_r, e_x, e_y) > 2.5 then
+    vai_para(e_r, e_x, e_y, e_ac)
+  else
+    olhar_para(e_r, e_bx, e_by)
+  end if
+
+end
+
+
+-- XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX --
+-- XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX --
+-- XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX --
+-- XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX --
+-- XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX --
+-- XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX --
+-- XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX --
+-- XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX --
+
+
+
+
+
+
+-------------------------------------------------------------------------------------------------------------------------------
+-------------------------------------------- INÍCIO DAS FUNÇÕES  DE CONTROLE --------------------------------------------------
+-------------------------------------------------------------------------------------------------------------------------------
+-------------------------------------------- INÍCIO DAS FUNÇÕES  DE CONTROLE --------------------------------------------------
+-------------------------------------------------------------------------------------------------------------------------------
+-------------------------------------------- INÍCIO DAS FUNÇÕES  DE CONTROLE --------------------------------------------------
+-------------------------------------------------------------------------------------------------------------------------------
+-------------------------------------------- INÍCIO DAS FUNÇÕES  DE CONTROLE --------------------------------------------------
+-------------------------------------------------------------------------------------------------------------------------------
+
+
+
+-------------------------------------------------------------------------------------------------------------------------------
+-------------------------------------- É PROIBÍDO EDITAR O CÓDIGO A PARTIR DAQUI ----------------------------------------------
+-------------------------------------------------------------------------------------------------------------------------------
+-------------------------------------- É PROIBÍDO EDITAR O CÓDIGO A PARTIR DAQUI ----------------------------------------------
+-------------------------------------------------------------------------------------------------------------------------------
+-------------------------------------- É PROIBÍDO EDITAR O CÓDIGO A PARTIR DAQUI ----------------------------------------------
+-------------------------------------------------------------------------------------------------------------------------------
+-------------------------------------- É PROIBÍDO EDITAR O CÓDIGO A PARTIR DAQUI ----------------------------------------------
+-------------------------------------------------------------------------------------------------------------------------------
+
+
+
+-------------------------------------------------------------------------------------------------------------------------------
+---------------------------------------- FUNÇÕES DEFINIDAS E SEUS PARÂMETROS --------------------------------------------------
+-------------------------------------------------------------------------------------------------------------------------------
+
+----------------------------- Funções de controle básicas (para uso nas estratégias dos alunos) -------------------------------
+-- vai_para(robô, posicao.x, posicao.y, aceleração)
+-- olhar_para(robô, posicao.x, posicao.y)
+-- andar_frente(robô,velocidade)
+-- andar_fundo(robô,velocidade)
+-- girar_horario(robô,velocidade_ângular)
+-- girar_antihorario(robô,velocidade_ângular)
+
+----------------------------------- Funções auxiliares (não envial comando para os robôs) --------------------------------------
+-- tanh(ângulo)
+-- vai_linear(robô,posicao.x, posicao.y, aceleração)
+-- distancia(robô,posicao.x, posicao.y)
+-- limitavelocidade(c)
+-- olhar(robô, posicao.x, posicao.y)
+-- olhar_fundo(robô, posicao.x, posicao.y)
+-- sair_parede(robô,velocidade linear do robô)
+
+
+
+
+
+
+
+------------------------------------------------------ FUNÇÃO VAI_PARA --------------------------------------------------------
+-- Faz com que o robô vá para a posição especificada
+---- Essa posição pode ser um ponto no campo, a bola ou mesmo um outro robô
+on vai_para(robo3, px3, py3, acelera2)
+
+  klin = 1
+  kang = 0.4
+  v = vai_linear(robo3, px3, py3, acelera2)
+  w = olhar(robo3, px3, py3) -- retorna angulo entre -180 e +180
+  if w > 90 or w < -90 then
+    w = olhar_fundo(robo3, px3, py3)
+    v = - v
+  end if
+  if abs(w) > 50 and abs(v) > 80 then
+    if v > 0 then v = 80
+	if v < 0 then v = -80
+  end if
+  vr = klin*v + kang*w
+  vl = klin*v - kang*w
+  vl = limitavelocidade(vl)
+  vr = limitavelocidade(vr)
+
+  flag1 = sair_parede(robo3,v)
+
+    if (flag1 < 0.5) then
+      velocity(robo3,vl,vr)
+    end if
+
+    if (flag1 > 0.5 and flag1 < 1.5) then
+      velocity(robo3,-125,-125)
+    end if
+
+    if (flag1 > 1.5) then
+      velocity(robo3,125,125)
+    end if
+
+end
+
+
+
+
+
+
+
+------------------------------------------------------ FUNÇÃO OLHAR_PARA ----------------------------------------------------
+-- Faz com que o robô "olhe" para a posição especificada
+---- Essa posição pode ser um ponto no campo, a bola ou mesmo um outro robô
+on olhar_para(robo13, px13, py13)
+
+  kang = 0.4
+  w = olhar(robo13, px13, py13) -- retorna angulo entre -180 e +180
+  if w > 90 or w < -90 then
+    w = olhar_fundo(robo13, px13, py13)
+  end if
+  vr =   kang*w
+  vl = - kang*w
+  vl = limitavelocidade(vl)
+  vr = limitavelocidade(vr)
+
+  velocity(robo13,vl,vr)
+
+end
+
+
+
+
+
+
+
+------------------------------------------------------ FUNÇÃO ANDAR_FRENTE -------------------------------------------------
+-- Faz com que o robô ande para frente com a velocidade especificada
+on andar_frente(robo21,vel1)
+
+  v = limitavelocidade(vel1)
+
+  flag21 = sair_parede(robo21,v)
+
+    if (flag21 < 0.5) then
+      velocity(robo21,v,v)
+    end if
+
+    if (flag21 > 0.5 and flag21 < 1.5) then
+      velocity(robo21,-125,-125)
+    end if
+
+    if (flag21 > 1.5) then
+      velocity(robo21,125,125)
+    end if
+	
+end
+
+
+
+
+
+
+
+------------------------------------------------------ FUNÇÃO ANDAR_FUNDO -------------------------------------------------
+-- Faz com que o robô ande para trás com a velocidade especificada
+on andar_fundo(robo22,vel2)
+
+  v = limitavelocidade(-vel2)
+
+  flag22 = sair_parede(robo22,v)
+
+    if (flag22 < 0.5) then
+      velocity(robo22,v,v)
+    end if
+
+    if (flag22 > 0.5 and flag22 < 1.5) then
+      velocity(robo22,-125,-125)
+    end if
+
+    if (flag22 > 1.5) then
+      velocity(robo22,125,125)
+    end if
+	
+end
+
+
+
+
+
+
+
+------------------------------------------------------ FUNÇÃO GIRAR_HORARIO -------------------------------------------------
+-- Faz com que o robô ande para trás com a velocidade especificada
+on girar_horario(robo23,vel3)
+
+  vl = limitavelocidade(vel3)
+  vr = limitavelocidade(-vel3)
+  velocity(robo23,vl,vr)
+  
+end
+
+
+
+
+
+
+
+------------------------------------------------------ FUNÇÃO GIRAR_ANTIHORARIO -------------------------------------------------
+-- Faz com que o robô ande para trás com a velocidade especificada
+on girar_antihorario(robo24,vel4)
+
+  vl = limitavelocidade(-vel4)
+  vr = limitavelocidade(vel4)
+  velocity(robo24,vl,vr)
+  
+end
+
+
+
+
+
+
+
+------------------------------------------------------ FUNÇÃO TANH --------------------------------------------------------
+-- Calcula a tangente hiperbólica de e
+on tanh(e)
+
+  expo=2.7182
+  var1 = power(expo,e)-power(expo,-e)
+  var2 = power(expo,e)+power(expo,-e)
+  var3 = var1/var2
+  return(var3)
+  
+end
+
+
+
+
+
+
+
+------------------------------------------------------ FUNÇÃO VAI_LINEAR --------------------------------------------------------
+-- calcula a velocidade linear necessária para chegar ao destino (função usada pela vai_para)
+on vai_linear(robo1,px1,py1,acelera)
+  -- aceleração de 0 a 125 (125 é aceleração máxima)
+  
+  v_min = 50
+  if acelera > 125 then acelera = 125
+  x = distancia(robo1,px1,py1)/(126 - acelera)
+  v_lin = 125*tanh(x)
+  if v_lin < v_min then v_lin = v_min
+  v_lin = limitavelocidade(v_lin)
+  return(v_lin)
+  
+end
+
+
+
+
+
+
+
+------------------------------------------------------ FUNÇÃO DISTANCIA --------------------------------------------------------
+-- Calcula a distância do robô para um ponto especificado
+---- Esse ponto pode ser um ponto no campo, a bola ou mesmo um outro robô
+On distancia(robo2,px2,py2)
+
+  dx= robo2.pos.x-px2
+  dy= robo2.pos.y-py2
+  dx= dx*dx
+  dy= dy*dy
+  out=sqrt(dx+dy)
+  return(out)
+
+End
+
+
+
+
+
+
+
+------------------------------------------------------ FUNÇÃO LIMITAVELOCIDADE ----------------------------------------------------
+-- Limita a velocidade calculada para o máximo permitido para o robô
+on limitavelocidade(c)
+
+  if c > 125 then 
+	c = 125
+  end if
+  if c < -125 then
+	c = -125
+  end if
+  return(c)
+
+end
+
+
+
+
+
+
+
+-------------------------------------------------------- FUNÇÃO OLHAR --------------------------------------------------------------
+-- Calcula o ângulo que o robô precisa girar para que o robô "olhe" com a frente para a posição especificada
+-- o ângulo é retornado de -180 a 180
+on olhar(robo, px, py)
+  
+  fi = atan((robo.pos.y-py),(robo.pos.x-px))*180/PI
+ 
+  if px < robo.pos.x then
+    if py < robo.pos.y then
+	fi = fi - 180
+    end if
+    if py > robo.pos.y then
+	fi = fi + 180
+    end if
+  end if
+
+  R = robo.rot.z
+
+  if R >  360 then R = R - 360        --previne estouro de calculos
+  if R < -360 then R = R + 360        --previne estouro de calculos
+  if fi > 360 then fi = fi - 360      --previne estouro de calculos
+  if fi < -360 then fi = fi + 360     --previne estouro de calculos
+
+   
+  if R < 0 then R = R + 360          --muda pra 0 a 360
+  if fi < 0 then fi = fi + 360       --muda pra 0 a 360
+
+  if px > robo.pos.x then R = R + 180 
+  
+  v_ang = fi - R
+
+  if v_ang > 180 then v_ang = -360 + v_ang
+  if v_ang < -180 then v_ang = 360 + v_ang
+
+--  k_ang = 0.2  
+--  vr =  kang*k
+--  vl = -kang*k
+--  velocity(robo, vl, vr)
+  return(V_ang)
+  
+end
+
+
+
+
+
+
+
+-------------------------------------------------------- FUNÇÃO OLHAR_FUNDO ----------------------------------------------------------
+-- Calcula o ângulo que o robô precisa girar para que o robô "olhe" com o fundo para a posição especificada
+-- o ângulo é retornado de -180 a 180
+on olhar_fundo(robo10, px10, py10)
+
+  fi = atan((robo10.pos.y-py10),(robo10.pos.x-px10))*180/PI
+
+  if px10 < robo10.pos.x then
+    if py10 < robo10.pos.y then
+	fi = fi + 180
+    end if
+    if py10 > robo10.pos.y then
+	fi = fi - 180
+    end if
+  end if
+
+  R = robo10.rot.z
+
+  if R >  360 then R = R - 360        --previne estouro de calculos
+  if R < -360 then R = R + 360        --previne estouro de calculos
+  if fi > 360 then fi = fi - 360      --previne estouro de calculos
+  if fi < -360 then fi = fi + 360     --previne estouro de calculos
+
+  if R < 0 then R = R + 360          --muda pra 0 a 360
+  if fi < 0 then fi = fi + 360       --muda pra 0 a 360 
+
+  v_ang_f = fi - R
+
+  if v_ang_f > 180 then v_ang_f = -360 + v_ang_f
+  if v_ang_f < -180 then v_ang_f = 360 + v_ang_f
+  return(V_ang_f)
+  
+end
+
+
+
+
+
+
+
+-------------------------------------------------------- FUNÇÃO SAIR_PAREDE --------------------------------------------------------------
+-- essa função gera um flag que pode ser usado para fazer com que o robô recue
+-- caso esteja preso em uma parede ou em outro robô. Essa função retorna o seguinte:
+  -- flag = 0 : ok (não precisa sair)
+  -- flag = 1 : precisa sair de ré
+  -- flag = 2 : precisa sair pra frente
+on sair_parede(robo7,v7)
+
+  r = robo7.pos
+
+  rz = robo7.rot.z
+  if rz >  360 then rz = rz - 360        --previne estouro de calculos
+  if rz < -360 then rz = rz + 360        --previne estouro de calculos
+
+  if rz < -180 then rz = rz + 360        --previne estouro de calculos
+
+  if rz > 180 then rz = rz - 360        --coloca o ângulo entre 0 e + ou - 180
+
+  -- rz é o angulo de orientação do robô em -180 a 180
+  -- flag = 0 : ok
+  -- flag = 1 : sair de ré
+  -- flag = 2 : sair pra frente
+
+  flag = 0
+
+  if (r.x < 9 and abs(rz) > 140) then flag = 1
+  if (r.x > 91 and abs(rz) < 40) then flag = 1
+  if (r.y < 9 and rz < -50 and rz > -130) then flag = 1
+  if (r.y > 75 and rz < 130 and rz > 50) then flag = 1
+  if (r.y > 72 and r.x > 88 and rz > 30 and rz < 60) then flag = 1
+  if (r.y < 11 and r.x > 88 and rz < -30 and rz > -60) then flag = 1
+  if (r.y < 11 and r.x < 11.5 and rz > -150 and rz < -120) then flag = 1
+  if (r.y > 72 and r.x < 11.5 and rz < 150 and rz > 120) then flag = 1
+
+  if (r.x < 9 and abs(rz) < 40) then flag = 2
+  if (r.x > 91 and abs(rz) > 140) then flag = 2
+  if (r.y < 9 and rz < 130 and rz > 50) then flag = 2
+  if (r.y > 75 and rz < -50 and rz > -130) then flag = 2
+
+  if (r.y > 72 and r.x > 88 and rz > -150 and rz < -120) then flag = 2
+  if (r.y < 11 and r.x > 88 and rz < 150 and rz > 120) then flag = 2
+  if (r.y < 11 and r.x < 11.5 and rz > 30 and rz < 60) then flag = 2
+  if (r.y > 72 and r.x < 11.5 and rz < -30 and rz > -60) then flag = 2
+
+  dmin = 4
+  olhando = 30
+
+  d1 = distancia(robo7,y1.pos.x,y1.pos.y)
+  d2 = distancia(robo7,y2.pos.x,y2.pos.y)
+  d3 = distancia(robo7,y3.pos.x,y3.pos.y)
+  d4 = distancia(robo7,y4.pos.x,y4.pos.y)
+  d5 = distancia(robo7,y5.pos.x,y5.pos.y)
+  d6 = distancia(robo7,b1.pos.x,b1.pos.y)
+  d7 = distancia(robo7,b2.pos.x,b2.pos.y)
+  d8 = distancia(robo7,b3.pos.x,b3.pos.y)
+  d9 = distancia(robo7,b4.pos.x,b4.pos.y)
+  d0 = distancia(robo7,b5.pos.x,b5.pos.y)
+
+  a1 = olhar(robo7,y1.pos.x,y1.pos.y)
+  a2 = olhar(robo7,y2.pos.x,y2.pos.y)
+  a3 = olhar(robo7,y3.pos.x,y3.pos.y)
+  a4 = olhar(robo7,y4.pos.x,y4.pos.y)
+  a5 = olhar(robo7,y5.pos.x,y5.pos.y)
+  a6 = olhar(robo7,b1.pos.x,b1.pos.y)
+  a7 = olhar(robo7,b2.pos.x,b2.pos.y)
+  a8 = olhar(robo7,b3.pos.x,b3.pos.y)
+  a9 = olhar(robo7,b4.pos.x,b4.pos.y)
+  a0 = olhar(robo7,b5.pos.x,b5.pos.y)
+
+  if d1 < 0.1 then d1 = 10     -- evita que o robô desvie de si
+  if d2 < 0.1 then d2 = 10     -- evita que o robô desvie de si
+  if d3 < 0.1 then d3 = 10     -- evita que o robô desvie de si
+  if d4 < 0.1 then d4 = 10     -- evita que o robô desvie de si
+  if d5 < 0.1 then d5 = 10     -- evita que o robô desvie de si
+  if d6 < 0.1 then d6 = 10     -- evita que o robô desvie de si
+  if d7 < 0.1 then d7 = 10     -- evita que o robô desvie de si
+  if d8 < 0.1 then d8 = 10     -- evita que o robô desvie de si
+  if d9 < 0.1 then d9 = 10     -- evita que o robô desvie de si
+  if d0 < 0.1 then d0 = 10     -- evita que o robô desvie de si
+
+  if (d1 < dmin and abs(a1) < olhando and v7 > 0) then flag = 1
+  if (d2 < dmin and abs(a2) < olhando and v7 > 0) then flag = 1
+  if (d3 < dmin and abs(a3) < olhando and v7 > 0) then flag = 1
+  if (d4 < dmin and abs(a4) < olhando and v7 > 0) then flag = 1
+  if (d5 < dmin and abs(a5) < olhando and v7 > 0) then flag = 1
+  if (d6 < dmin and abs(a6) < olhando and v7 > 0) then flag = 1
+  if (d7 < dmin and abs(a7) < olhando and v7 > 0) then flag = 1
+  if (d8 < dmin and abs(a8) < olhando and v7 > 0) then flag = 1
+  if (d9 < dmin and abs(a9) < olhando and v7 > 0) then flag = 1
+  if (d0 < dmin and abs(a0) < olhando and v7 > 0) then flag = 1
+
+
+  olhando = 150
+
+
+  d1 = distancia(robo7,y1.pos.x,y1.pos.y)
+  d2 = distancia(robo7,y2.pos.x,y2.pos.y)
+  d3 = distancia(robo7,y3.pos.x,y3.pos.y)
+  d4 = distancia(robo7,y4.pos.x,y4.pos.y)
+  d5 = distancia(robo7,y5.pos.x,y5.pos.y)
+  d6 = distancia(robo7,b1.pos.x,b1.pos.y)
+  d7 = distancia(robo7,b2.pos.x,b2.pos.y)
+  d8 = distancia(robo7,b3.pos.x,b3.pos.y)
+  d9 = distancia(robo7,b4.pos.x,b4.pos.y)
+  d0 = distancia(robo7,b5.pos.x,b5.pos.y)
+
+  a1 = olhar(robo7,y1.pos.x,y1.pos.y)
+  a2 = olhar(robo7,y2.pos.x,y2.pos.y)
+  a3 = olhar(robo7,y3.pos.x,y3.pos.y)
+  a4 = olhar(robo7,y4.pos.x,y4.pos.y)
+  a5 = olhar(robo7,y5.pos.x,y5.pos.y)
+  a6 = olhar(robo7,b1.pos.x,b1.pos.y)
+  a7 = olhar(robo7,b2.pos.x,b2.pos.y)
+  a8 = olhar(robo7,b3.pos.x,b3.pos.y)
+  a9 = olhar(robo7,b4.pos.x,b4.pos.y)
+  a0 = olhar(robo7,b5.pos.x,b5.pos.y)
+
+  if d1 < 0.1 then d1 = 10     -- evita que o robô desvie de si
+  if d2 < 0.1 then d2 = 10     -- evita que o robô desvie de si
+  if d3 < 0.1 then d3 = 10     -- evita que o robô desvie de si
+  if d4 < 0.1 then d4 = 10     -- evita que o robô desvie de si
+  if d5 < 0.1 then d5 = 10     -- evita que o robô desvie de si
+  if d6 < 0.1 then d6 = 10     -- evita que o robô desvie de si
+  if d7 < 0.1 then d7 = 10     -- evita que o robô desvie de si
+  if d8 < 0.1 then d8 = 10     -- evita que o robô desvie de si
+  if d9 < 0.1 then d9 = 10     -- evita que o robô desvie de si
+  if d0 < 0.1 then d0 = 10     -- evita que o robô desvie de si
+
+  if (d1 < dmin and abs(a1) > olhando and v7 < 0) then flag = 2
+  if (d2 < dmin and abs(a2) > olhando and v7 < 0) then flag = 2
+  if (d3 < dmin and abs(a3) > olhando and v7 < 0) then flag = 2
+  if (d4 < dmin and abs(a4) > olhando and v7 < 0) then flag = 2
+  if (d5 < dmin and abs(a5) > olhando and v7 < 0) then flag = 2
+  if (d6 < dmin and abs(a6) > olhando and v7 < 0) then flag = 2
+  if (d7 < dmin and abs(a7) > olhando and v7 < 0) then flag = 2
+  if (d8 < dmin and abs(a8) > olhando and v7 < 0) then flag = 2
+  if (d9 < dmin and abs(a9) > olhando and v7 < 0) then flag = 2
+  if (d0 < dmin and abs(a0) > olhando and v7 < 0) then flag = 2
+
+  return(flag)
+  
+end
+-------------------------------------------------------------------------------------------------------------------------------
+---------------------------------------------- FIM DAS FUNÇÕES  DE CONTROLE ---------------------------------------------------
+-------------------------------------------------------------------------------------------------------------------------------
+---------------------------------------------- FIM DAS FUNÇÕES  DE CONTROLE ---------------------------------------------------
+-------------------------------------------------------------------------------------------------------------------------------
+---------------------------------------------- FIM DAS FUNÇÕES  DE CONTROLE ---------------------------------------------------
+-------------------------------------------------------------------------------------------------------------------------------
+---------------------------------------------- FIM DAS FUNÇÕES  DE CONTROLE ---------------------------------------------------
+-------------------------------------------------------------------------------------------------------------------------------
